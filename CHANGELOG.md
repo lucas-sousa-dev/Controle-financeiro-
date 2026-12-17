@@ -5,11 +5,15 @@ Histórico das principais etapas de desenvolvimento do sistema.
 
 As versões abaixo organizam os marcos do projeto. As datas exatas de cada alteração podem ser consultadas nos commits do GitHub.
 
-## Versão 2.2 - Numeração de parcelas
+## Versão 2.2 - Correções de parcelas e gerenciamento de contas
 
 - No cadastro parcelado, o vencimento informado passa a representar a próxima parcela em aberto; as parcelas anteriores ficam nos meses anteriores, marcadas como pagas.
 - Prévia do número da próxima parcela e opção de ajuste de sequência para séries antigas completas sem pagamentos vinculados ao extrato.
 - IDs e valores preservados no ajuste; as datas anteriores são estimativas.
+
+- Gerenciamento de contas por compromisso, independente do mês e do status.
+- Exclusão integral com confirmação, incluindo parcelas pagas e lançamentos vinculados, preservando contas e movimentações independentes.
+- Início exibe apenas dívidas em aberto; contas quitadas seguem disponíveis em Dívidas até serem excluídas.
 
 ## Versão 2.1 - Correções de navegação
 

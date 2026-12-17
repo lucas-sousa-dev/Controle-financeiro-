@@ -79,8 +79,9 @@ function renderDebtDashboard() {
   }
   const groups = $("debt-groups");
   groups.replaceChildren();
-  if (!view.groups.length) groups.append(element("p","empty","Cadastre uma conta para começar."));
-  for (const group of view.groups) {
+  const openGroups = view.groups.filter(group => group.remaining > 0);
+  if (!openGroups.length) groups.append(element("p","empty","Nenhuma dívida em aberto. Consulte contas pagas em Dívidas."));
+  for (const group of openGroups) {
     const row = element("div","debt-row"), info = element("div");
     info.append(element("strong","",group.name),
       element("small","",group.paid + "/" + group.count + " pagos" + (group.recurring ? " · Recorrente" : "") + (group.remaining === 0 ? " · Quitado" : "")));

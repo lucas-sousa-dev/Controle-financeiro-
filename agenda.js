@@ -40,6 +40,43 @@ function realignInstallmentSeries(series, previouslyPaid, nextDue, linkedIds = n
   }));
 }
 
+// Exclusão integral da conta: identifica a série pelo ID, nunca pelo nome.
+// Os lançamentos de outras contas (mesmo com descrição igual) são preservados.
+function planCompleteDebtDeletion(items, movements, itemId) {
+  const target = items.find(item => item.id === itemId);
+  if (!target) return null;
+  const removed = items.filter(item => item.id === itemId ||
+    (typeof target.group === "string" && target.group && item.group === target.group));
+  const ids = new Set(removed.map(item => item.id));
+  const linkedIds = new Set(removed.map(item => "agenda-" + item.id));
+  const removedEntries = movements.filter(entry => linkedIds.has(entry.id));
+  return {
+    removed, removedEntries,
+    items: items.filter(item => !ids.has(item.id)),
+    entries: movements.filter(entry => !linkedIds.has(entry.id))
+  };
+}
+
+// As duas listas precisam ficar consistentes. Confere se não houve alteração
+// em outra aba durante a confirmação e restaura a primeira escrita se a segunda falhar.
+function commitCompleteDebtDeletion(storage, agendaKey, entryKey, oldAgenda, oldEntries, plan) {
+  if (storage.getItem(agendaKey) !== oldAgenda || storage.getItem(entryKey) !== oldEntries) {
+    throw Error("Os dados mudaram em outra aba. Atualize e tente novamente.");
+  }
+  storage.setItem(agendaKey, JSON.stringify(plan.items));
+  try {
+    storage.setItem(entryKey, JSON.stringify(plan.entries));
+  } catch {
+    try {
+      if (oldAgenda === null) storage.removeItem(agendaKey);
+      else storage.setItem(agendaKey, oldAgenda);
+    } catch {
+      throw Error("Falha ao salvar e restaurar a agenda. Confira seu backup antes de continuar.");
+    }
+    throw Error("Não foi possível excluir a conta. Os dados anteriores foram preservados.");
+  }
+}
+
 (() => {
   const AGENDA_KEY = "gestao-financeira-agenda-v1";
   const byId = id => document.getElementById(id);
@@ -615,6 +652,84 @@ function realignInstallmentSeries(series, previouslyPaid, nextDue, linkedIds = n
     }
   }
 
+  // Exclusão integral é uma ação separada das exclusões de parcelas pendentes.
+  function removeComplete(item) {
+    try {
+      const oldAgenda = localStorage.getItem(AGENDA_KEY);
+      const oldEntries = localStorage.getItem(KEY);
+      const savedAgenda = JSON.parse(oldAgenda || "[]");
+      const savedEntries = JSON.parse(oldEntries || "[]");
+      if (!Array.isArray(savedAgenda) || !Array.isArray(savedEntries) ||
+          !savedAgenda.every(validItem) || !savedEntries.every(validEntry)) {
+        throw Error("Os dados salvos não puderam ser validados. Faça um backup antes de continuar.");
+      }
+      const plan = planCompleteDebtDeletion(savedAgenda, savedEntries, item.id);
+      if (!plan) { alert("Esta conta já foi removida. Atualize a tela."); return; }
+      const linkedIds = new Set(plan.removedEntries.map(e => e.id));
+      const paid = plan.removed.filter(x => x.pagoAnteriormente || linkedIds.has("agenda-" + x.id)).length;
+      const linkedTotal = plan.removedEntries.reduce((sum,e) => sum + e.valor,0);
+      const message = `EXCLUIR CONTA COMPLETA: ${item.descricao}\n\n` +
+        `${plan.removed.length} parcela(s): ${paid} paga(s) e ${plan.removed.length - paid} pendente(s).\n` +
+        `${plan.removedEntries.length} lançamento(s) vinculado(s) no extrato: ${currency(linkedTotal)}.\n\n` +
+        "Todas essas parcelas e seus lançamentos vinculados serão excluídos, inclusive os pagos. " +
+        "Outras contas e movimentações não serão alteradas. Isso altera também os saldos do extrato, se houver lançamentos vinculados. " +
+        "Não será possível desfazer sem um backup. Confirma a exclusão?";
+      if (!confirm(message)) return;
+      commitCompleteDebtDeletion(localStorage, AGENDA_KEY, KEY, oldAgenda, oldEntries, plan);
+      agenda = plan.items;
+      entries = plan.entries;
+      const removedIds = new Set(plan.removed.map(x => x.id));
+      if (editing && removedIds.has(editing)) {
+        reset();
+        byId("debt-form-box").open = false;
+      }
+      expandedId = null;
+      refreshAll();
+    } catch (error) {
+      alert(error.message || "Não foi possível excluir a conta. Verifique o armazenamento.");
+    }
+  }
+
+  function renderDebtManagement() {
+    const root = byId("agenda-manage-list");
+    root.replaceChildren();
+    const groups = new Map();
+    for (const item of agenda) {
+      const key = item.group ? "group:" + item.group : "item:" + item.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+    const sorted = Array.from(groups.values()).sort((a,b) => a[0].descricao.localeCompare(b[0].descricao,"pt-BR"));
+    byId("agenda-manage-title").textContent = "Gerenciar contas cadastradas (" + sorted.length + ")";
+    if (!sorted.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "Nenhuma conta cadastrada.";
+      root.append(empty);
+      return;
+    }
+    for (const series of sorted) {
+      const item = series[0];
+      const paid = series.filter(isPaid).length;
+      const pending = series.reduce((sum,x) => sum + (isPaid(x) ? 0 : x.centavos),0);
+      const dates = series.map(x => x.vencimento).sort();
+      const row = document.createElement("article");
+      row.className = "agenda-manage-row";
+      const info = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = item.descricao;
+      const meta = document.createElement("small");
+      meta.textContent = paid + " paga(s) · " + (series.length - paid) + " pendente(s) · " + currency(pending / 100) + " em aberto";
+      const period = document.createElement("small");
+      period.textContent = formatDate(dates[0]) + (dates.length > 1 ? " a " + formatDate(dates[dates.length - 1]) : "");
+      info.append(title,meta,period);
+      const action = button("Excluir conta completa", () => removeComplete(item), "danger-btn");
+      action.setAttribute("aria-label","Excluir conta completa: " + item.descricao);
+      row.append(info,action);
+      root.append(row);
+    }
+  }
+
   // EXCLUSÃO SEGURA
 
   function remove(item, scope = "single") {
@@ -691,6 +806,7 @@ function realignInstallmentSeries(series, previouslyPaid, nextDue, linkedIds = n
   // LISTAGEM E CARTÕES EXPANSÍVEIS
 
   function renderAgenda() {
+    renderDebtManagement();
     const month = selectedMonth();
 
     const filter = byId("agenda-filter").value;
@@ -903,6 +1019,7 @@ function realignInstallmentSeries(series, previouslyPaid, nextDue, linkedIds = n
           );
         }
 
+        actions.append(button("Excluir conta completa (inclusive pagas)", () => removeComplete(item), "danger-btn"));
         panel.append(actions);
         card.append(panel);
       }
