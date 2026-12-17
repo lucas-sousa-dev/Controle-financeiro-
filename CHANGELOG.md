@@ -5,6 +5,15 @@ Histórico das principais etapas de desenvolvimento do sistema.
 
 As versões abaixo organizam os marcos do projeto. As datas exatas de cada alteração podem ser consultadas nos commits do GitHub.
 
+## Versão 2.0 - Dezembro de 2026
+
+- Painel de dívidas e navegação responsiva por cinco abas.
+- Indicadores calculados a partir da agenda, independentes das receitas.
+- Pagamento de parcelas em aberto diretamente no painel e antecipação de parcelas integrais.
+- Filtros e agrupamento de compromissos; cadastro recolhível.
+- Backup completo com compatibilidade dos backups anteriores.
+- Cache PWA atualizado.
+
 ## Versão 1.3 - Outubro de 2026
 
 ### Aplicativo PWA
@@ -113,3 +122,4 @@ Lucas Sousa
 
 Repositório:
 https://github.com/lucas-sousa-dev/Controle-financeiro-/
+

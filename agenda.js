@@ -197,8 +197,8 @@
     byId("agenda-pagas").value = 0;
     byId("agenda-valor-modo").value = "parcela";
 
-    byId("agenda-form-title").textContent = "Nova provisão";
-    byId("agenda-save").textContent = "Cadastrar provisão";
+    byId("agenda-form-title").textContent = "Cadastrar conta";
+    byId("agenda-save").textContent = "Cadastrar conta";
     byId("agenda-cancel").classList.add("hidden");
 
     toggleQuantity();
@@ -377,6 +377,7 @@
 
       if (save(next)) {
         reset();
+        byId("debt-form-box").open = false;
         refreshAll();
       }
       return;
@@ -417,12 +418,16 @@
 
     if (save([...agenda, ...items])) {
       reset();
+      byId("debt-form-box").open = false;
+      byId("mes").value = vencimento.slice(0,7);
+      byId("mes").dispatchEvent(new Event("change"));
       refreshAll();
-      alert("Provisões cadastradas com sucesso.");
     }
   }
 
   // REGISTRAR PAGAMENTO
+
+  window.payDebt = id => { const item = agenda.find(x => x.id === id); if (item) pay(item); };
 
   function pay(item) {
     if (isPaid(item)) return;
@@ -453,6 +458,7 @@
       categoria: item.categoria
     };
 
+    entry.descricao = entry.descricao.slice(0, 100);
     if (!validEntry(entry)) {
       alert("Não foi possível validar o lançamento.");
       return;
@@ -514,6 +520,7 @@
 
     toggleQuantity();
 
+    byId("debt-form-box").open = true;
     byId("agenda-form").scrollIntoView({
       behavior: "smooth",
       block: "center"
@@ -612,8 +619,13 @@
     const month =
       byId("agenda-mes").value || isoToday().slice(0, 7);
 
+    const filter = byId("agenda-filter").value;
     const list = agenda
-      .filter(x => x.vencimento.slice(0, 7) === month)
+      .filter(x => filter === "all" ||
+        (filter === "month" && x.vencimento.slice(0,7) === month) ||
+        (filter === "pending" && !isPaid(x)) ||
+        (filter === "overdue" && status(x) === "Vencido") ||
+        (filter === "paid" && isPaid(x)))
       .sort((a, b) =>
         a.vencimento.localeCompare(b.vencimento)
       );
@@ -641,7 +653,7 @@
     if (!list.length) {
       const p = document.createElement("p");
       p.className = "empty";
-      p.textContent = "Nenhuma provisão neste mês.";
+      p.textContent = "Nenhuma conta neste filtro.";
       root.append(p);
       return;
     }
@@ -729,6 +741,10 @@
       });
 
       card.append(toggle);
+      if (!isPaid(item)) {
+        const quick = button(item.vencimento > isoToday() ? "Pagar / antecipar parcela" : "Marcar como pago", () => pay(item), "quick-pay");
+        card.append(quick);
+      }
 
       if (expanded) {
         const panel = document.createElement("div");
@@ -779,10 +795,6 @@
           );
         } else {
           actions.append(
-            button(
-              "Marcar como pago",
-              () => pay(item)
-            ),
             button(
               "Já estava pago",
               () => registrarPagamentoAnterior(item)
@@ -936,10 +948,8 @@
       );
     });
 
-    byId("agenda-cancel").addEventListener(
-      "click",
-      reset
-    );
+    byId("agenda-cancel").addEventListener("click", () => {reset(); byId("debt-form-box").open = false;});
+    byId("agenda-filter").addEventListener("change", () => {expandedId = null; renderAgenda();});
 
     byId("agenda-mes").addEventListener(
       "change",
@@ -961,8 +971,44 @@
 
     byId("mes").addEventListener("change", () => {
       byId("agenda-mes").value = byId("mes").value;
+      byId("agenda-filter").value = "month";
       expandedId = null;
       renderAgenda();
+    });
+
+    byId("backup-full").addEventListener("click", () => {
+      // Read raw data to avoid losing records if an old backup is malformed.
+      try {
+        const allEntries = JSON.parse(localStorage.getItem(KEY) || "[]");
+        const allItems = JSON.parse(localStorage.getItem(AGENDA_KEY) || "[]");
+        if (!Array.isArray(allEntries) || !Array.isArray(allItems)) throw Error("Dados inválidos");
+        download(JSON.stringify({app:"gestao-financeira-completo",version:1,exportedAt:new Date().toISOString(),entries:allEntries,items:allItems},null,2),
+          "backup-completo-"+isoToday()+".json","application/json;charset=utf-8");
+      } catch { alert("Não foi possível criar backup completo. Nenhum dado foi alterado."); }
+    });
+    byId("restore-full").addEventListener("change", async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 20 * 1024 * 1024) throw Error("Arquivo muito grande");
+        const data = JSON.parse(await file.text());
+        const validList = (list, validator) => Array.isArray(list) && list.length <= 50000 && list.every(validator) && new Set(list.map(x=>x.id)).size===list.length;
+        if (data.app !== "gestao-financeira-completo" || data.version !== 1 ||
+            !validList(data.entries,validEntry) || !validList(data.items,validItem)) throw Error("Formato inválido");
+        if (!confirm("Substituir todas as movimentações e contas pelo backup completo?")) return;
+        const previous = [localStorage.getItem(KEY),localStorage.getItem(AGENDA_KEY)];
+        try {
+          localStorage.setItem(KEY,JSON.stringify(data.entries));
+          localStorage.setItem(AGENDA_KEY,JSON.stringify(data.items));
+        } catch (error) {
+          [KEY,AGENDA_KEY].forEach((key,i)=>{if(previous[i]===null)localStorage.removeItem(key);else localStorage.setItem(key,previous[i]);});
+          throw error;
+        }
+        entries = data.entries; agenda = data.items;
+        expandedId = null; reset(); resetForm(); refreshAll();
+        alert("Backup completo restaurado.");
+      } catch {alert("Não foi possível restaurar o backup. Verifique o arquivo e o espaço disponível.");}
+      finally {event.target.value="";}
     });
 
     reset();
@@ -978,3 +1024,4 @@
     );
   });
 })();
+

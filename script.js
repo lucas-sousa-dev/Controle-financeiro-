@@ -269,7 +269,7 @@ function renderNextMonthForecast() {
 
   if (!root || !title || !totalEl) return;
 
-  const currentMonth = today().slice(0, 7);
+  const currentMonth = selectedMonth();
   const nextMonth = shiftMonth(currentMonth, 1);
 
   title.textContent = monthName(nextMonth);
@@ -381,6 +381,7 @@ function render() {
   renderForecast();
   renderHistory();
   renderEntries(list);
+  if (typeof renderDebtDashboard === "function") renderDebtDashboard();
 }
 
 // RESUMO POR CATEGORIA
@@ -673,7 +674,8 @@ function renderHistory() {
     btn.addEventListener("click", () => {
       $("mes").value = key;
       $("busca").value = "";
-      render();
+      $("mes").dispatchEvent(new Event("change"));
+      window.activateFinanceTab?.("movimentos");
 
       $("lista-movimentacoes").scrollIntoView({
         behavior: "smooth",
@@ -818,6 +820,7 @@ function editEntry(id) {
 
   $("cancel-edit").classList.remove("hidden");
 
+  $("movement-form-box").open = true;
   $("formulario").scrollIntoView({
     behavior: "smooth",
     block: "center"
@@ -961,7 +964,8 @@ function restore(file) {
 
       if (persist(data.entries)) {
         resetForm();
-        render();
+        $("movement-form-box").open = false;
+        $("mes").dispatchEvent(new Event("change"));
         alert("Backup restaurado com sucesso.");
       }
     } catch {
@@ -1271,7 +1275,8 @@ function init() {
         $("ano").value = e.data.slice(0, 4);
 
         resetForm();
-        render();
+        $("movement-form-box").open = false;
+        $("mes").dispatchEvent(new Event("change"));
       }
     }
   );
@@ -1410,3 +1415,4 @@ document.addEventListener(
   "DOMContentLoaded",
   init
 );
+

@@ -20,25 +20,14 @@
   <!-- ESTILOS -->
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="agenda.css">
-<style>
-/* Navegação compacta por abas */
-.finance-tabs{display:flex;gap:8px;overflow-x:auto;position:sticky;top:0;z-index:20;background:var(--bg,#f5f7fa);padding:12px 0;scrollbar-width:thin;overscroll-behavior-x:contain}
-.finance-tab{white-space:nowrap;flex:0 0 auto;border:1px solid #cbd5e1;background:#fff;color:#243447;border-radius:12px;padding:11px 15px;font-weight:700;cursor:pointer}
-.finance-tab[aria-selected="true"]{background:#123456;color:white;border-color:#123456}
-.finance-panel[hidden]{display:none!important}
-.finance-panel>.card,.finance-panel>.layout{margin-top:14px}
-.finance-panel{min-height:180px}
-@media(max-width:640px){.finance-tabs{margin-inline:-12px;padding-inline:12px}.finance-tab{padding:10px 12px;font-size:14px}.finance-panel .layout{display:block}.finance-panel .layout>.card{margin-bottom:14px}}
-@media print{.finance-tabs{display:none}.finance-panel[hidden]{display:block!important}}
-</style>
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
   <header>
     <div class="wrap header">
       <div>
         <small>GESTÃO FINANCEIRA</small>
-        <h1>Meu painel financeiro</h1>
-        <p>Controle simples para pessoas e negócios</p>
+        <h1>Minhas finanças</h1>
       </div>
       <button id="calc-toggle" class="outline" type="button">
         🧮 Calculadora
@@ -52,21 +41,33 @@
         <input id="mes" type="month">
       </label>
 
-      <label>Perfil
-        <select id="perfil">
-          <option>Pessoal</option>
-          <option>Autônomo</option>
-          <option>MEI</option>
-          <option>Empresa</option>
-        </select>
-      </label>
+      <button id="new-debt" type="button">+ Nova conta</button>
+    </section>
 
-      <button id="export-csv" class="outline" type="button">
-        Exportar Excel (CSV)
-      </button>
-      <button id="print" class="outline" type="button">
-        Imprimir / PDF
-      </button>
+    <section id="debt-dashboard">
+      <div class="debt-hero">
+        <small>Total de dívidas e contas em aberto</small>
+        <strong id="debt-total">R$ 0,00</strong>
+        <small id="debt-count">0 contas pendentes</small>
+      </div>
+      <div class="debt-metrics">
+        <article class="card"><small>A pagar neste período</small><strong id="debt-month">R$ 0,00</strong></article>
+        <article class="card"><small>Pago nas contas do período</small><strong id="debt-paid" class="green">R$ 0,00</strong></article>
+        <article class="card"><small>Vencidos (todos os meses)</small><strong id="debt-overdue" class="red">R$ 0,00</strong></article>
+        <article class="card"><small>A pagar no próximo mês</small><strong id="debt-next">R$ 0,00</strong></article>
+      </div>
+      <section class="card progress-card">
+        <div class="section-title"><h2>Progresso do período</h2><strong id="debt-progress-label">0%</strong></div>
+        <progress id="debt-progress" max="100" value="0"></progress>
+        <small id="debt-progress-detail"></small>
+      </section>
+      <section class="card">
+        <div class="section-title"><h2>Próximos pagamentos</h2><button id="see-debts" class="outline" type="button">Ver todas</button></div>
+        <div id="debt-upcoming"></div>
+      </section>
+      <section class="card">
+        <h2>Dívidas por compromisso</h2><div id="debt-groups"></div>
+      </section>
     </section>
 
     <section class="stats">
@@ -91,16 +92,19 @@
       </article>
     </section>
 
+    <section class="card" id="debt-calendar">
+      <h2>Calendário de pagamentos</h2>
+      <p>Valores em aberto por mês, a partir do período selecionado. Toque em um mês para consultar as contas.</p>
+      <div id="debt-calendar-list"></div>
+    </section>
+
     <!-- PREVISÃO DO PRÓXIMO MÊS -->
 
     <section class="card" id="previsao-proximo-mes">
       <div class="section-title">
         <div>
           <h2>Previsão de pagamentos</h2>
-          <p>
-            Saiba quanto reservar para pagar suas contas
-            no próximo mês.
-          </p>
+          <p>Quanto reservar para o mês seguinte ao selecionado.</p>
         </div>
       </div>
 
@@ -143,8 +147,15 @@
           </p>
         </div>
 
-        <label>Visualizar mês
-          <input id="agenda-mes" type="month">
+        <input id="agenda-mes" type="month" hidden tabindex="-1">
+        <label>Mostrar
+          <select id="agenda-filter">
+            <option value="month">Mês selecionado</option>
+            <option value="pending">Todas pendentes</option>
+            <option value="overdue">Vencidas</option>
+            <option value="paid">Pagas / quitadas</option>
+            <option value="all">Todas as contas</option>
+          </select>
         </label>
       </div>
 
@@ -165,7 +176,7 @@
         </div>
       </div>
 
-      <h2 id="agenda-form-title">Nova provisão</h2>
+      <details id="debt-form-box" class="form-disclosure"><summary id="agenda-form-title">Cadastrar conta</summary>
 
       <form id="agenda-form">
         <label>Descrição da conta
@@ -232,7 +243,7 @@
         <div id="agenda-quantidade-label" class="hidden">
           <div class="two">
             <label>
-              Quantidade total de parcelas ou meses
+              Quantidade de parcelas ou meses a cadastrar
               <input
                 id="agenda-quantidade"
                 type="number"
@@ -264,7 +275,7 @@
 
         <div class="actions">
           <button id="agenda-save" type="submit">
-            Cadastrar provisão
+            Cadastrar conta
           </button>
 
           <button
@@ -276,10 +287,11 @@
         </div>
       </form>
 
+      </details>
       <h2>Contas e vencimentos</h2>
       <div id="agenda-lista"></div>
 
-      <div class="actions">
+      <div class="actions legacy-agenda-backup">
         <button
           id="agenda-backup"
           type="button"
@@ -302,7 +314,7 @@
 
     <div class="layout">
       <section class="card">
-        <h2 id="form-title">Nova movimentação</h2>
+        <details id="movement-form-box" class="form-disclosure"><summary id="form-title">Nova movimentação</summary>
 
         <form id="formulario">
           <label>Descrição
@@ -365,6 +377,7 @@
             </button>
           </div>
         </form>
+      </details>
       </section>
 
       <section class="card">
@@ -382,6 +395,7 @@
       <div class="section-title">
         <div>
           <h2>Histórico mensal</h2>
+          <div class="actions"><button id="export-csv" class="outline" type="button">Exportar CSV</button><button id="print" class="outline" type="button">Imprimir / PDF</button></div>
           <p>Toque em um mês para ver os lançamentos.</p>
         </div>
 
@@ -422,6 +436,11 @@
 
     <section class="card">
       <h2>Seus dados e segurança</h2>
+      <div class="actions">
+        <button id="backup-full" type="button">Baixar backup completo</button>
+        <label class="file-btn">Restaurar backup completo<input id="restore-full" type="file" accept=".json,application/json" hidden></label>
+      </div>
+      <details class="form-disclosure"><summary>Backups antigos e opções avançadas</summary>
 
       <p>
         Os registros ficam salvos neste navegador.
@@ -452,6 +471,7 @@
           Apagar todos os dados
         </button>
       </div>
+      </details>
     </section>
   </main>
 
@@ -477,25 +497,7 @@
   </aside>
 
   <footer>
-    <div class="aviso-dados">
-      <strong>🔒 Segurança dos seus dados</strong>
-
-      <p>
-        Seus registros são armazenados neste navegador,
-        e não em uma conta online.
-        A limpeza dos dados do navegador, a perda ou
-        a troca do aparelho podem causar a perda
-        das informações financeiras.
-      </p>
-
-      <p>
-        Recomendamos realizar backups regularmente
-        e guardar os arquivos em local seguro.
-        Utilize a opção "Baixar backup JSON"
-        disponível no sistema.
-      </p>
-    </div>
-
+    <div class="footer-note">Dados salvos neste dispositivo. Faça backup em Ajustes.</div>
     <p>
       Gestão Financeira • Controle gerencial.
       Não substitui serviços contábeis ou fiscais.
@@ -503,57 +505,10 @@
   </footer>
 
   <!-- SISTEMA FINANCEIRO -->
-  <script src="script.js?v=2"></script>
+  <script src="script.js"></script>
   <script src="agenda.js"></script>
 
-<script>
-(function(){
-function setupFinanceTabs(){
- const main=document.querySelector('main.wrap');
- if(!main||document.getElementById('finance-tabs'))return;
- const toolbar=main.querySelector('.toolbar');
- const stats=main.querySelector('.stats');
- const forecast=document.getElementById('previsao-proximo-mes');
- const agenda=document.getElementById('agenda-financeira');
- const form=document.getElementById('formulario')?.closest('section.card');
- const category=document.getElementById('categorias-resumo')?.closest('section.card');
- const layout=form?.parentElement;
- const history=document.getElementById('historico')?.closest('section.card');
- const entries=document.getElementById('lista-movimentacoes')?.closest('section.card');
- const backup=document.getElementById('backup')?.closest('section.card');
- const groups=[
-  ['geral','📊 Visão geral',[stats]],
-  ['movimentos','➕ Movimentações',[form,entries]],
-  ['provisoes','📅 Provisões',[agenda]],
-  ['previsoes','🔮 Previsões',[forecast]],
-  ['historico','🗓️ Histórico',[history]],
-  ['relatorios','📈 Relatórios',[category]],
-  ['config','⚙️ Configurações',[backup]]
- ];
- if(layout&&form&&category){layout.remove();}
- const tabs=document.createElement('nav');tabs.id='finance-tabs';tabs.className='finance-tabs';tabs.setAttribute('aria-label','Seções financeiras');tabs.setAttribute('role','tablist');
- toolbar.after(tabs);
- const panels=new Map(),buttons=new Map();
- groups.forEach(([id,label,nodes])=>{
-  const button=document.createElement('button');button.type='button';button.className='finance-tab';button.id='tab-'+id;button.textContent=label;button.setAttribute('role','tab');button.setAttribute('aria-controls','panel-'+id);
-  const panel=document.createElement('div');panel.id='panel-'+id;panel.className='finance-panel';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',button.id);
-  nodes.filter(Boolean).forEach(node=>panel.appendChild(node));
-  tabs.appendChild(button);main.insertBefore(panel,tabs.nextSibling);panels.set(id,panel);buttons.set(id,button);
-  button.addEventListener('click',()=>activate(id,true));
- });
- function activate(id,scroll){
-  if(!panels.has(id))id='geral';
-  panels.forEach((panel,key)=>{const active=key===id;panel.hidden=!active;buttons.get(key).setAttribute('aria-selected',String(active));buttons.get(key).tabIndex=active?0:-1;});
-  try{sessionStorage.setItem('finance-tab',id)}catch(e){}
-  if(scroll)window.scrollTo({top:0,behavior:'smooth'});
- }
- tabs.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();const keys=[...buttons.keys()];const current=keys.findIndex(k=>buttons.get(k).getAttribute('aria-selected')==='true');const next=keys[(current+(e.key==='ArrowRight'?1:-1)+keys.length)%keys.length];activate(next,false);buttons.get(next).focus();});
- let saved='geral';try{saved=sessionStorage.getItem('finance-tab')||'geral'}catch(e){}
- activate(saved,false);
-}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setupFinanceTabs);else setupFinanceTabs();
-})();
-</script>
+<script src="dashboard.js"></script>
   <!-- REGISTRO DO SERVICE WORKER -->
   <script>
     if ("serviceWorker" in navigator) {
@@ -579,3 +534,4 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   </script>
 </body>
 </html>
+
