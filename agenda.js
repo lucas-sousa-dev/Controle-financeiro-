@@ -3,6 +3,80 @@
 
 /* AGENDA FINANCEIRA — VERSÃO 1.4 */
 
+function addMonths(start, offset) {
+    const [y, m, d] = start.split("-").map(Number);
+    const first = new Date(y, m - 1 + offset, 1);
+    const last = new Date(
+      first.getFullYear(),
+      first.getMonth() + 1,
+      0
+    ).getDate();
+
+    return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+  }
+
+
+// A data informada é a próxima parcela não paga; parcelas anteriores
+// ficam nos meses anteriores, sem criar movimentações de caixa.
+function installmentDueDate(nextDue, installmentNumber, previouslyPaid) {
+  return addMonths(nextDue, installmentNumber - 1 - previouslyPaid);
+}
+
+// Corrige somente séries completas, sem pagamentos vinculados ao extrato.
+// Mantém IDs, valores e categorias; não recria nem duplica parcelas.
+function realignInstallmentSeries(series, previouslyPaid, nextDue, linkedIds = new Set()) {
+  if (!series.length || !Number.isInteger(previouslyPaid)) return null;
+  const total = series[0].totalParcelas;
+  if (!Number.isInteger(total) || total < 1 || total > 120 ||
+      previouslyPaid < 0 || previouslyPaid > total || series.length !== total ||
+      new Set(series.map(x => x.parcela)).size !== total ||
+      series.some(x => x.modalidade !== "parcelada" || x.totalParcelas !== total ||
+        !Number.isInteger(x.parcela) || x.parcela < 1 || x.parcela > total || linkedIds.has(x.id))) return null;
+  return series.map(item => ({
+    ...item,
+    vencimento: installmentDueDate(nextDue, item.parcela, previouslyPaid),
+    pagoAnteriormente: item.parcela <= previouslyPaid,
+    vencimentoEstimado: item.parcela <= previouslyPaid
+  }));
+}
+
+// Exclusão integral da conta: identifica a série pelo ID, nunca pelo nome.
+// Os lançamentos de outras contas (mesmo com descrição igual) são preservados.
+function planCompleteDebtDeletion(items, movements, itemId) {
+  const target = items.find(item => item.id === itemId);
+  if (!target) return null;
+  const removed = items.filter(item => item.id === itemId ||
+    (typeof target.group === "string" && target.group && item.group === target.group));
+  const ids = new Set(removed.map(item => item.id));
+  const linkedIds = new Set(removed.map(item => "agenda-" + item.id));
+  const removedEntries = movements.filter(entry => linkedIds.has(entry.id));
+  return {
+    removed, removedEntries,
+    items: items.filter(item => !ids.has(item.id)),
+    entries: movements.filter(entry => !linkedIds.has(entry.id))
+  };
+}
+
+// As duas listas precisam ficar consistentes. Confere se não houve alteração
+// em outra aba durante a confirmação e restaura a primeira escrita se a segunda falhar.
+function commitCompleteDebtDeletion(storage, agendaKey, entryKey, oldAgenda, oldEntries, plan) {
+  if (storage.getItem(agendaKey) !== oldAgenda || storage.getItem(entryKey) !== oldEntries) {
+    throw Error("Os dados mudaram em outra aba. Atualize e tente novamente.");
+  }
+  storage.setItem(agendaKey, JSON.stringify(plan.items));
+  try {
+    storage.setItem(entryKey, JSON.stringify(plan.entries));
+  } catch {
+    try {
+      if (oldAgenda === null) storage.removeItem(agendaKey);
+      else storage.setItem(agendaKey, oldAgenda);
+    } catch {
+      throw Error("Falha ao salvar e restaurar a agenda. Confira seu backup antes de continuar.");
+    }
+    throw Error("Não foi possível excluir a conta. Os dados anteriores foram preservados.");
+  }
+}
+
 (() => {
   const AGENDA_KEY = "gestao-financeira-agenda-v1";
   const byId = id => document.getElementById(id);
@@ -51,17 +125,6 @@
       date.getDate() === d;
   }
 
-  function addMonths(start, offset) {
-    const [y, m, d] = start.split("-").map(Number);
-    const first = new Date(y, m - 1 + offset, 1);
-    const last = new Date(
-      first.getFullYear(),
-      first.getMonth() + 1,
-      0
-    ).getDate();
-
-    return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
-  }
 
   const validItem = x =>
     x &&
@@ -228,6 +291,12 @@
 
     const modo = byId("agenda-valor-modo").value;
 
+    const dueLabel = byId("agenda-vencimento-label");
+    const total = Number(byId("agenda-quantidade").value);
+    const paid = Number(byId("agenda-pagas").value);
+    dueLabel.firstChild.textContent = editando ? "Vencimento desta parcela " :
+      parcelada ? (paid >= total && total > 0 ? "Data de referência (mês após a última parcela) " : "Próximo vencimento a pagar ") : "Primeiro vencimento ";
+    byId("agenda-vencimento-ajuda").classList.toggle("hidden", !parcelada);
     byId("agenda-valor-label").firstChild.textContent =
       parcelada
         ? modo === "total"
@@ -297,6 +366,7 @@
         "Informe valores válidos para visualizar o cálculo.";
       byId("agenda-calculo-pago").textContent = "";
       byId("agenda-calculo-restante").textContent = "";
+      byId("agenda-calculo-proxima").textContent = "";
       return;
     }
 
@@ -312,6 +382,9 @@
 
     byId("agenda-calculo-restante").textContent =
       `Restante (${quantidade - pagas} parcelas): ${currency((calculo.total - pago) / 100)}`;
+    byId("agenda-calculo-proxima").textContent = pagas === quantidade
+      ? "Todas as parcelas já pagas."
+      : `Próxima parcela: ${pagas + 1}/${quantidade}`;
   }
 
   // CADASTRO E EDIÇÃO
@@ -370,7 +443,7 @@
 
       const next = agenda.map(x =>
         x.id === editing
-          ? { ...x, descricao, categoria, vencimento, centavos }
+          ? { ...x, descricao, categoria, vencimento, centavos, vencimentoEstimado:false }
           : x
       );
 
@@ -405,12 +478,14 @@
         vencimento:
           tipo === "unica"
             ? vencimento
-            : addMonths(vencimento, i),
+            : installmentDueDate(vencimento, i + 1, tipo === "parcelada" ? pagas : 0),
         centavos: calculo.valores[i],
         parcela: i + 1,
         totalParcelas: quantidade,
         modalidade: tipo,
         pagoAnteriormente:
+          tipo === "parcelada" && i < pagas,
+        vencimentoEstimado:
           tipo === "parcelada" && i < pagas
       })
     );
@@ -540,6 +615,121 @@
     return agenda.filter(x => x.group === item.group);
   }
 
+  // AJUSTE DE SÉRIES CRIADAS COM A DATA DE REFERÊNCIA INCORRETA
+  function corrigirSequencia(item) {
+    const series = sameSeries(item);
+    const linked = new Set(series.filter(x => linkedEntry(x)).map(x => x.id));
+    if (linked.size) {
+      alert("Esta compra tem pagamentos vinculados ao extrato. Não é seguro alterar a sequência automaticamente. Preserve os pagamentos e ajuste cada vencimento necessário.");
+      return;
+    }
+    if (series.length !== item.totalParcelas) {
+      alert("Esta compra tem parcelas excluídas. O ajuste automático exige todas as parcelas originais.");
+      return;
+    }
+    const currentPaid = series.filter(isPaid).length;
+    const countInput = prompt(`Quantas parcelas de ${item.totalParcelas} já foram pagas antes do cadastro?`, String(currentPaid));
+    if (countInput === null) return;
+    if (!/^\d+$/.test(countInput.trim())) { alert("Informe um número inteiro de parcelas."); return; }
+    const paid = Number(countInput);
+    if (paid < 0 || paid >= item.totalParcelas) {
+      alert("Informe uma quantidade que deixe pelo menos uma parcela pendente.");
+      return;
+    }
+    const when = prompt(`Qual é o vencimento da próxima parcela ${paid + 1}/${item.totalParcelas}? (DD/MM/AAAA)`, formatDate(item.vencimento));
+    if (when === null) return;
+    const due = /^\d{2}\/\d{2}\/\d{4}$/.test(when.trim()) ? when.trim().split("/").reverse().join("-") : when.trim();
+    if (!validISO(due)) { alert("Data inválida."); return; }
+    const fixed = realignInstallmentSeries(series, paid, due, linked);
+    if (!fixed || !fixed.every(validItem)) { alert("Não foi possível ajustar esta série com segurança."); return; }
+    const unpaid = fixed.filter(x => !x.pagoAnteriormente).reduce((sum,x)=>sum+x.centavos,0);
+    if (!confirm(`Ajustar ${item.descricao}?\n\nParcelas já pagas: ${currentPaid} → ${paid}\nPróxima: ${paid + 1}/${item.totalParcelas}, em ${formatDate(due)}\nSaldo pendente: ${currency(unpaid/100)}\n\nOs vencimentos serão reorganizados; as datas das parcelas anteriores serão estimadas. Nenhuma movimentação será criada ou excluída.`)) return;
+    const replacements = new Map(fixed.map(x => [x.id,x]));
+    if (save(agenda.map(x => replacements.get(x.id) || x))) {
+      expandedId = null;
+      byId("mes").value = due.slice(0,7);
+      byId("mes").dispatchEvent(new Event("change"));
+    }
+  }
+
+  // Exclusão integral é uma ação separada das exclusões de parcelas pendentes.
+  function removeComplete(item) {
+    try {
+      const oldAgenda = localStorage.getItem(AGENDA_KEY);
+      const oldEntries = localStorage.getItem(KEY);
+      const savedAgenda = JSON.parse(oldAgenda || "[]");
+      const savedEntries = JSON.parse(oldEntries || "[]");
+      if (!Array.isArray(savedAgenda) || !Array.isArray(savedEntries) ||
+          !savedAgenda.every(validItem) || !savedEntries.every(validEntry)) {
+        throw Error("Os dados salvos não puderam ser validados. Faça um backup antes de continuar.");
+      }
+      const plan = planCompleteDebtDeletion(savedAgenda, savedEntries, item.id);
+      if (!plan) { alert("Esta conta já foi removida. Atualize a tela."); return; }
+      const linkedIds = new Set(plan.removedEntries.map(e => e.id));
+      const paid = plan.removed.filter(x => x.pagoAnteriormente || linkedIds.has("agenda-" + x.id)).length;
+      const linkedTotal = plan.removedEntries.reduce((sum,e) => sum + e.valor,0);
+      const message = `EXCLUIR CONTA COMPLETA: ${item.descricao}\n\n` +
+        `${plan.removed.length} parcela(s): ${paid} paga(s) e ${plan.removed.length - paid} pendente(s).\n` +
+        `${plan.removedEntries.length} lançamento(s) vinculado(s) no extrato: ${currency(linkedTotal)}.\n\n` +
+        "Todas essas parcelas e seus lançamentos vinculados serão excluídos, inclusive os pagos. " +
+        "Outras contas e movimentações não serão alteradas. Isso altera também os saldos do extrato, se houver lançamentos vinculados. " +
+        "Não será possível desfazer sem um backup. Confirma a exclusão?";
+      if (!confirm(message)) return;
+      commitCompleteDebtDeletion(localStorage, AGENDA_KEY, KEY, oldAgenda, oldEntries, plan);
+      agenda = plan.items;
+      entries = plan.entries;
+      const removedIds = new Set(plan.removed.map(x => x.id));
+      if (editing && removedIds.has(editing)) {
+        reset();
+        byId("debt-form-box").open = false;
+      }
+      expandedId = null;
+      refreshAll();
+    } catch (error) {
+      alert(error.message || "Não foi possível excluir a conta. Verifique o armazenamento.");
+    }
+  }
+
+  function renderDebtManagement() {
+    const root = byId("agenda-manage-list");
+    root.replaceChildren();
+    const groups = new Map();
+    for (const item of agenda) {
+      const key = item.group ? "group:" + item.group : "item:" + item.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+    const sorted = Array.from(groups.values()).sort((a,b) => a[0].descricao.localeCompare(b[0].descricao,"pt-BR"));
+    byId("agenda-manage-title").textContent = "Gerenciar contas cadastradas (" + sorted.length + ")";
+    if (!sorted.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "Nenhuma conta cadastrada.";
+      root.append(empty);
+      return;
+    }
+    for (const series of sorted) {
+      const item = series[0];
+      const paid = series.filter(isPaid).length;
+      const pending = series.reduce((sum,x) => sum + (isPaid(x) ? 0 : x.centavos),0);
+      const dates = series.map(x => x.vencimento).sort();
+      const row = document.createElement("article");
+      row.className = "agenda-manage-row";
+      const info = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = item.descricao;
+      const meta = document.createElement("small");
+      meta.textContent = paid + " paga(s) · " + (series.length - paid) + " pendente(s) · " + currency(pending / 100) + " em aberto";
+      const period = document.createElement("small");
+      period.textContent = formatDate(dates[0]) + (dates.length > 1 ? " a " + formatDate(dates[dates.length - 1]) : "");
+      info.append(title,meta,period);
+      const action = button("Excluir conta completa", () => removeComplete(item), "danger-btn");
+      action.setAttribute("aria-label","Excluir conta completa: " + item.descricao);
+      row.append(info,action);
+      root.append(row);
+    }
+  }
+
   // EXCLUSÃO SEGURA
 
   function remove(item, scope = "single") {
@@ -616,6 +806,7 @@
   // LISTAGEM E CARTÕES EXPANSÍVEIS
 
   function renderAgenda() {
+    renderDebtManagement();
     const month = selectedMonth();
 
     const filter = byId("agenda-filter").value;
@@ -720,7 +911,7 @@
         "display:block;margin:10px 0;font-size:14px";
 
       detail.textContent =
-        `Vence: ${formatDate(item.vencimento)} · ${item.categoria} · ${currency(item.centavos / 100)}`;
+        `${item.vencimentoEstimado ? "Vencimento estimado" : "Vence"}: ${formatDate(item.vencimento)} · ${item.categoria} · ${currency(item.centavos / 100)}`;
 
       const hint = document.createElement("span");
 
@@ -810,6 +1001,9 @@
           );
         }
 
+        if (item.modalidade === "parcelada" && series.length > 1) {
+          actions.append(button("Ajustar sequência de parcelas", () => corrigirSequencia(item)));
+        }
         if (series.length > 1) {
           actions.append(
             button(
@@ -825,6 +1019,7 @@
           );
         }
 
+        actions.append(button("Excluir conta completa (inclusive pagas)", () => removeComplete(item), "danger-btn"));
         panel.append(actions);
         card.append(panel);
       }
