@@ -27,7 +27,7 @@ function debtSnapshot(items, movements, month, date) {
         month:key, total:sum(pending.filter(item=>item.vencimento.startsWith(key))),
         count:pending.filter(item=>item.vencimento.startsWith(key)).length
       })),
-    upcoming: pending.slice().sort((a,b) => a.vencimento.localeCompare(b.vencimento)).slice(0,5),
+    upcoming: due.slice().sort((a,b) => a.vencimento.localeCompare(b.vencimento)).slice(0,5),
     groups: Array.from(groups.values()).map(list => ({
       id: list[0].id, name: list[0].descricao, total: sum(list),
       remaining: sum(list.filter(item => !isPaid(item))),
@@ -45,13 +45,14 @@ function renderDebtDashboard() {
     "debt-total": view.total, "debt-month": view.due, "debt-paid": view.paid,
     "debt-overdue": view.overdue, "debt-next": view.next
   })) $(id).textContent = moneyCents(val);
+  $("debt-period-title").textContent = "Resumo de " + monthName(selectedMonth());
   $("debt-count").textContent = view.count + " vencimento(s) em aberto • inclui recorrências cadastradas";
   $("debt-progress").value = view.progress;
   $("debt-progress-label").textContent = view.progress + "%";
   $("debt-progress-detail").textContent = moneyCents(view.paid) + " de " + moneyCents(view.paid + view.due);
   const upcoming = $("debt-upcoming");
   upcoming.replaceChildren();
-  if (!view.upcoming.length) upcoming.append(element("p","empty","Nenhum pagamento pendente."));
+  if (!view.upcoming.length) upcoming.append(element("p","empty","Nenhuma conta pendente neste mês."));
   for (const item of view.upcoming) {
     const row = element("div","debt-row");
     const info = element("div");
@@ -125,6 +126,7 @@ function setupFinanceTabs() {
       buttons.get(key).setAttribute("aria-selected",String(key === id));
       buttons.get(key).tabIndex = key === id ? 0 : -1;
     }
+    saveViewPreferences({tab:id});
     if(scroll) window.scrollTo({top:0,behavior:"instant"});
   }
   window.activateFinanceTab = activate;
@@ -136,8 +138,12 @@ function setupFinanceTabs() {
     activate(keys[i]); buttons.get(keys[i]).focus();
   });
   $("new-debt").addEventListener("click",()=>{activate("dividas"); $("debt-form-box").open=true; $("agenda-descricao").focus();});
-  $("see-debts").addEventListener("click",()=>{activate("dividas"); $("agenda-filter").value="pending"; $("agenda-filter").dispatchEvent(new Event("change"));});
-  activate("geral",false);
+  $("see-debts").addEventListener("click",()=>{activate("dividas"); $("agenda-filter").value="month"; $("agenda-filter").dispatchEvent(new Event("change"));});
+  // Mapeia nomes das abas antigas ao migrar da versão 1.
+  const legacyTabs = {provisoes:"dividas", previsoes:"relatorios", historico:"relatorios"};
+  let savedTab = readViewPreferences().tab;
+  if (!savedTab) { try { savedTab = sessionStorage.getItem("finance-tab"); } catch {} }
+  activate(legacyTabs[savedTab] || savedTab || "geral",false);
   renderDebtDashboard();
 }
 document.addEventListener("DOMContentLoaded",setupFinanceTabs);

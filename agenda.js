@@ -149,7 +149,6 @@
   }
 
   function refreshAll() {
-    renderAgenda();
     render();
   }
 
@@ -419,9 +418,10 @@
     if (save([...agenda, ...items])) {
       reset();
       byId("debt-form-box").open = false;
+      // Exibe a conta recém-cadastrada no mês do primeiro vencimento,
+      // mantendo a aba de Dívidas. O mês escolhido também fica salvo.
       byId("mes").value = vencimento.slice(0,7);
       byId("mes").dispatchEvent(new Event("change"));
-      refreshAll();
     }
   }
 
@@ -616,8 +616,7 @@
   // LISTAGEM E CARTÕES EXPANSÍVEIS
 
   function renderAgenda() {
-    const month =
-      byId("agenda-mes").value || isoToday().slice(0, 7);
+    const month = selectedMonth();
 
     const filter = byId("agenda-filter").value;
     const list = agenda
@@ -919,7 +918,9 @@
 
     agenda = load();
 
-    byId("agenda-mes").value = isoToday().slice(0, 7);
+    byId("agenda-mes").value = selectedMonth();
+    const savedFilter = readViewPreferences().agendaFilter;
+    if (["month","pending","overdue","paid","all"].includes(savedFilter)) byId("agenda-filter").value = savedFilter;
 
     byId("agenda-form").addEventListener(
       "submit",
@@ -949,7 +950,7 @@
     });
 
     byId("agenda-cancel").addEventListener("click", () => {reset(); byId("debt-form-box").open = false;});
-    byId("agenda-filter").addEventListener("change", () => {expandedId = null; renderAgenda();});
+    byId("agenda-filter").addEventListener("change", () => {saveViewPreferences({agendaFilter:byId("agenda-filter").value}); expandedId = null; renderAgenda();});
 
     byId("agenda-mes").addEventListener(
       "change",
@@ -970,7 +971,7 @@
     );
 
     byId("mes").addEventListener("change", () => {
-      byId("agenda-mes").value = byId("mes").value;
+      byId("agenda-mes").value = selectedMonth();
       byId("agenda-filter").value = "month";
       expandedId = null;
       renderAgenda();
@@ -1014,14 +1015,18 @@
     reset();
     renderAgenda();
 
-    const observer = new MutationObserver(
-      () => renderAgenda()
-    );
-
-    observer.observe(
-      byId("lista-movimentacoes"),
-      { childList: true }
-    );
+    document.addEventListener("finance:rendered", renderAgenda);
+    window.addEventListener("storage", event => {
+      if (event.key === AGENDA_KEY || event.key === null) {
+        agenda = load();
+        renderAgenda();
+      }
+    });
+    window.addEventListener("focus", () => {
+      // Outra janela pode ter cadastrado ou pago uma conta enquanto esta estava inativa.
+      agenda = load();
+      renderAgenda();
+    });
   });
 })();
 

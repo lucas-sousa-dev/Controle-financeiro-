@@ -43,3 +43,29 @@ test("sem dados não há dívida nem percentual inválido",()=>{
   const result=calc([],[]);
   assert.equal(result.total,0);assert.equal(result.progress,0);
 });
+
+test("janeiro mostra parcela de janeiro, não confunde com dezembro",()=>{
+  const january = [{id:"moto",descricao:"Moto",centavos:80000,vencimento:"2027-01-10"}];
+  const dec = calc(january,[],"2026-12");
+  assert.equal(dec.due,0); assert.equal(dec.next,80000); assert.equal(dec.upcoming.length,0);
+  const jan = calc(january,[],"2027-01");
+  assert.equal(jan.due,80000); assert.equal(jan.upcoming[0].id,"moto");
+  assert.equal(calc(january,[{id:"agenda-moto",tipo:"despesa"}],"2027-01").paid,80000);
+});
+test("mês e aba sobrevivem a nova instância do aplicativo",()=>{
+  const local = new Map();
+  const storage = {getItem:k=>local.get(k)||null,setItem:(k,v)=>local.set(k,v)};
+  function reload() {
+    const c=vm.createContext({document:{addEventListener(){}},localStorage:storage,console});
+    vm.runInContext(fs.readFileSync(path.join(__dirname,"..","script.js"),"utf8"),c);
+    return c;
+  }
+  const a=reload();
+  vm.runInContext('saveViewPreferences({month:"2027-01",tab:"dividas",agendaFilter:"pending"})',a);
+  const b=reload();
+  assert.equal(vm.runInContext("initialMonth()",b),"2027-01");
+  assert.equal(vm.runInContext("readViewPreferences().tab",b),"dividas");
+  assert.equal(vm.runInContext("readViewPreferences().agendaFilter",b),"pending");
+  vm.runInContext('saveViewPreferences({tab:"geral"})',b);
+  assert.equal(vm.runInContext("initialMonth()",reload()),"2027-01");
+});

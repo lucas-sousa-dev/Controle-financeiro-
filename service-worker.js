@@ -1,7 +1,7 @@
 
 "use strict";
 
-const CACHE_NAME = "gestao-financeira-pwa-v2";
+const CACHE_NAME = "gestao-financeira-pwa-v2.1";
 const BASE = "/Controle-financeiro-/";
 
 const APP_FILES = [
