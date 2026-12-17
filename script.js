@@ -8,6 +8,32 @@ const $ = id => document.getElementById(id);
 const KEY = "gestao-financeira-v1";
 const OLD_KEY = "movimentacoes";
 const AGENDA_KEY = "gestao-financeira-agenda-v1";
+const VIEW_KEY = "gestao-financeira-view-v2";
+
+// Preferências independentes dos registros financeiros: atualizar a página
+// não deve alterar o período ou a seção em que o usuário estava.
+function readViewPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY) || "{}");
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  } catch { return {}; }
+}
+
+function saveViewPreferences(changes) {
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify({...readViewPreferences(), ...changes}));
+  } catch { /* Ainda permite usar o app quando armazenamento está indisponível. */ }
+}
+
+function validMonth(value) {
+  return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+function initialMonth() {
+  const saved = readViewPreferences().month;
+  return validMonth(saved) ? saved : today().slice(0,7);
+}
+
 
 const money = value =>
   Number(value).toLocaleString("pt-BR", {
@@ -167,7 +193,7 @@ function pendingTotal(list) {
 // DATAS E CÁLCULOS
 
 function selectedMonth() {
-  return $("mes").value || today().slice(0, 7);
+  return validMonth($("mes").value) ? $("mes").value : initialMonth();
 }
 
 function shiftMonth(month, offset) {
@@ -269,7 +295,7 @@ function renderNextMonthForecast() {
 
   if (!root || !title || !totalEl) return;
 
-  const currentMonth = today().slice(0, 7);
+  const currentMonth = selectedMonth();
   const nextMonth = shiftMonth(currentMonth, 1);
 
   title.textContent = monthName(nextMonth);
@@ -381,6 +407,8 @@ function render() {
   renderForecast();
   renderHistory();
   renderEntries(list);
+  if (typeof renderDebtDashboard === "function") renderDebtDashboard();
+  document.dispatchEvent(new Event("finance:rendered"));
 }
 
 // RESUMO POR CATEGORIA
@@ -673,7 +701,8 @@ function renderHistory() {
     btn.addEventListener("click", () => {
       $("mes").value = key;
       $("busca").value = "";
-      render();
+      $("mes").dispatchEvent(new Event("change"));
+      window.activateFinanceTab?.("movimentos");
 
       $("lista-movimentacoes").scrollIntoView({
         behavior: "smooth",
@@ -818,6 +847,7 @@ function editEntry(id) {
 
   $("cancel-edit").classList.remove("hidden");
 
+  $("movement-form-box").open = true;
   $("formulario").scrollIntoView({
     behavior: "smooth",
     block: "center"
@@ -961,7 +991,8 @@ function restore(file) {
 
       if (persist(data.entries)) {
         resetForm();
-        render();
+        $("movement-form-box").open = false;
+        $("mes").dispatchEvent(new Event("change"));
         alert("Backup restaurado com sucesso.");
       }
     } catch {
@@ -1237,8 +1268,9 @@ function calcPress(key) {
 function init() {
   entries = readData();
 
-  $("mes").value = today().slice(0, 7);
-  $("ano").value = today().slice(0, 4);
+  $("mes").value = initialMonth();
+  saveViewPreferences({month:selectedMonth()});
+  $("ano").value = selectedMonth().slice(0, 4);
   $("data").value = today();
 
   $("formulario").addEventListener(
@@ -1271,7 +1303,8 @@ function init() {
         $("ano").value = e.data.slice(0, 4);
 
         resetForm();
-        render();
+        $("movement-form-box").open = false;
+        $("mes").dispatchEvent(new Event("change"));
       }
     }
   );
@@ -1284,9 +1317,10 @@ function init() {
   $("mes").addEventListener(
     "change",
     () => {
-      $("ano").value =
-        selectedMonth().slice(0, 4);
-
+      const month = selectedMonth();
+      $("mes").value = month;
+      $("ano").value = month.slice(0, 4);
+      saveViewPreferences({month, agendaFilter:"month"});
       render();
     }
   );
@@ -1388,21 +1422,16 @@ function init() {
   window.addEventListener(
     "storage",
     event => {
-      if (
-        event.key === AGENDA_KEY ||
-        event.key === KEY
-      ) {
-        if (event.key === KEY) {
-          entries = readData();
-        }
-
+      if (event.key === AGENDA_KEY || event.key === KEY || event.key === null) {
+        if (event.key === KEY || event.key === null) entries = readData();
         render();
       }
     }
   );
 
   window.addEventListener("focus", () => {
-    renderNextMonthForecast();
+    entries = readData();
+    render();
   });
 }
 
@@ -1410,3 +1439,4 @@ document.addEventListener(
   "DOMContentLoaded",
   init
 );
+

@@ -1,7 +1,7 @@
 
 "use strict";
 
-const CACHE_NAME = "gestao-financeira-pwa-v1";
+const CACHE_NAME = "gestao-financeira-pwa-v2.1";
 const BASE = "/Controle-financeiro-/";
 
 const APP_FILES = [
@@ -11,6 +11,8 @@ const APP_FILES = [
   BASE + "agenda.css",
   BASE + "script.js",
   BASE + "agenda.js",
+  BASE + "dashboard.js",
+  BASE + "dashboard.css",
   BASE + "manifest.webmanifest",
   BASE + "icon-192.png",
   BASE + "icon-512.png"
@@ -65,3 +67,4 @@ self.addEventListener("fetch", event => {
       .catch(() => caches.match(request))
   );
 });
+

@@ -26,6 +26,16 @@ https://lucas-sousa-dev.github.io/Controle-financeiro-/
 - PWA: instalação como aplicativo.
 - Service Worker: armazenamento em cache para suporte offline.
 
+## Versão 2.0: controle de dívidas
+
+- Painel inicial independente de receitas: compromissos em aberto, contas do período, vencidos e próximo mês.
+- Navegação por cinco abas lado a lado, com formulários recolhidos por padrão.
+- Pagamento rápido, inclusive antecipação de parcelas integrais, e agrupamento por compromisso.
+- Filtros de contas pendentes, vencidas, pagas ou todas.
+- Backup completo das movimentações e agenda; formatos anteriores preservados.
+- Recorrências são consideradas apenas até o último mês cadastrado; não são geradas indefinidamente.
+- O saldo de dívidas é a soma das parcelas em aberto, sem simular juros, descontos de antecipação ou amortização parcial.
+
 ## Funcionalidades implementadas
 
 ### Controle financeiro
@@ -58,6 +68,7 @@ https://lucas-sousa-dev.github.io/Controle-financeiro-/
 - Armazenamento local no navegador.
 - Backup e restauração das movimentações em JSON.
 - Backup e restauração da Agenda Financeira em JSON.
+- Backup e restauração completos em JSON.
 
 ### Aplicativo PWA
 
@@ -74,6 +85,7 @@ A instalação no Android foi testada com sucesso. O funcionamento totalmente of
 - index.html: estrutura principal.
 - style.css: aparência geral.
 - agenda.css: aparência da agenda.
+- dashboard.css e dashboard.js: navegação e painel de dívidas.
 - script.js: movimentações, saldos, histórico e ferramentas.
 - agenda.js: contas, parcelas e pagamentos.
 - manifest.webmanifest: configuração do aplicativo.
@@ -128,3 +140,4 @@ Projeto pessoal de desenvolvimento e aprendizado em tecnologia.
 
 Repositório:
 https://github.com/lucas-sousa-dev/Controle-financeiro-/
+
