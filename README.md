@@ -1,143 +1,74 @@
-
 # Gestão Financeira
 
-Sistema de controle financeiro desenvolvido com HTML, CSS e JavaScript.
+Aplicativo web responsivo de organização de dívidas, contas e compromissos financeiros, com controle complementar de receitas e despesas. Desenvolvido por Lucas Sousa como projeto de aprendizado e portfólio.
 
-## Sobre o projeto
+**Versão funcional publicada:** [2.2 — 17/12/2026](CHANGELOG.md)  
+**Acesso:** [Abrir Gestão Financeira](https://lucas-sousa-dev.github.io/Controle-financeiro-/)
 
-O Gestão Financeira é um projeto pessoal de desenvolvimento web criado para organizar receitas, despesas, pagamentos e compromissos financeiros.
+## Como utilizar
 
-Foi desenvolvido como ferramenta de aprendizado e portfólio profissional, com foco em pessoas físicas, autônomos, MEIs e pequenos negócios.
+| Área | Funcionalidades |
+| --- | --- |
+| Início | Saldo de dívidas em aberto, pendências do mês, pagos, vencidos, previsão do mês seguinte e progresso. Não depende de receitas cadastradas. |
+| Dívidas | Contas únicas, parceladas e recorrentes; pagamentos, estornos, filtros, cadastro e gerenciamento por conta. |
+| Extrato | Receitas e despesas realizadas, movimentações vinculadas aos pagamentos e saldo acumulado. |
+| Relatórios | Calendário de pagamentos futuros, histórico, categorias, exportação CSV e impressão/PDF pelo navegador. |
+| Ajustes | Backup e restauração completos em JSON, opções antigas de backup e limpeza de dados. |
 
-## Acessar o aplicativo
+### Cadastro de dívida existente
 
-https://lucas-sousa-dev.github.io/Controle-financeiro-/
+1. Toque em **Nova conta** ou abra o cadastro em Dívidas.
+2. Informe a descrição, o valor por parcela (ou valor total), a quantidade total e as parcelas já pagas.
+3. Informe a data do **próximo vencimento a pagar**, e não do início do contrato.
+4. Confira a prévia da próxima parcela e salve.
 
-## Tecnologias utilizadas
+Exemplo: 48 parcelas, nove pagas, próximo vencimento em 10/01/2027. Janeiro corresponde a 10/48, fevereiro a 11/48. Os pagamentos anteriores são marcados nos meses anteriores, com datas estimadas e sem gerar novas despesas no extrato.
 
-- HTML5: estrutura da aplicação.
-- CSS3: aparência e adaptação às telas.
-- JavaScript: cálculos, funções e interatividade.
-- localStorage: armazenamento local dos dados.
-- JSON: backup e restauração.
-- CSV: exportação de movimentações.
-- Git e GitHub: versionamento do código.
-- GitHub Pages: publicação do sistema.
-- PWA: instalação como aplicativo.
-- Service Worker: armazenamento em cache para suporte offline.
+### Corrigir ou excluir um cadastro
 
-## Versão 2.0: controle de dívidas
+- **Ajustar sequência de parcelas:** reorganiza vencimentos e número de parcelas já pagas de séries antigas completas, sem pagamentos vinculados ao extrato. Se houver pagamentos vinculados ou parcelas já excluídas, o ajuste automático é bloqueado por segurança.
+- **Gerenciar contas cadastradas:** lista todos os compromissos independentemente do mês, incluindo quitados.
+- **Excluir conta completa:** exclui todas as parcelas, pagas e pendentes, e os lançamentos de pagamento vinculados àquela conta, após confirmação. Isso pode alterar os saldos do extrato; faça backup antes. Outras movimentações e contas não são excluídas.
+- Dívidas quitadas não aparecem no painel de dívidas em aberto; continuam disponíveis na área de gerenciamento.
 
-- Painel inicial independente de receitas: compromissos em aberto, contas do período, vencidos e próximo mês.
-- Navegação por cinco abas lado a lado, com formulários recolhidos por padrão.
-- Pagamento rápido, inclusive antecipação de parcelas integrais, e agrupamento por compromisso.
-- Filtros de contas pendentes, vencidas, pagas ou todas.
-- Backup completo das movimentações e agenda; formatos anteriores preservados.
-- Recorrências são consideradas apenas até o último mês cadastrado; não são geradas indefinidamente.
-- O saldo de dívidas é a soma das parcelas em aberto, sem simular juros, descontos de antecipação ou amortização parcial.
+## Particularidades e limites
 
-## Funcionalidades implementadas
+- Mês e aba selecionados são preservados após atualizar a página.
+- Contas recorrentes abrangem apenas os meses cadastrados; não são geradas indefinidamente.
+- O saldo devedor soma parcelas abertas; não calcula juros, descontos de antecipação ou amortizações parciais.
+- A aplicação **não se conecta ao banco**, não efetua pagamentos e não oferece sincronização entre dispositivos ou autenticação.
+- O armazenamento é local no navegador. GitHub Pages hospeda o código, não os registros financeiros de cada usuário. Limpar dados do navegador pode apagar o histórico: mantenha backups em local seguro.
+- Ferramenta de organização pessoal, não substitui serviços profissionais contábeis ou fiscais.
 
-### Controle financeiro
+## Tecnologias e arquitetura
 
-- Cadastro de receitas e despesas.
-- Edição e exclusão de movimentações.
-- Resumo mensal de receitas e despesas.
-- Resultado financeiro e saldo acumulado.
-- Histórico mensal.
-- Pesquisa de movimentações.
-- Resumo por categoria.
-- Calculadora integrada.
-- Exportação CSV.
-- Impressão e PDF pelo navegador.
+HTML5, CSS3, JavaScript sem framework, localStorage, JSON, CSV, PWA (manifesto e Service Worker) e GitHub Pages.
 
-### Agenda Financeira
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `index.html` | Interface principal |
+| `style.css`, `agenda.css`, `dashboard.css` | Estilos responsivos |
+| `script.js` | Movimentações, saldos, histórico e exportação |
+| `agenda.js` | Dívidas, parcelas, pagamentos e gerenciamento |
+| `dashboard.js` | Navegação e indicadores do painel |
+| `manifest.webmanifest`, `service-worker.js` | Instalação e cache PWA |
+| `tests/` | Testes automatizados de lógica |
+| [CHANGELOG.md](CHANGELOG.md) | Histórico de alterações |
 
-- Cadastro de contas únicas.
-- Compras parceladas.
-- Contas recorrentes.
-- Cálculo de parcelas e valores restantes.
-- Registro de parcelas já pagas.
-- Organização por mês e vencimento.
-- Registro e reversão de pagamentos.
-- Edição e exclusão de provisões.
-- Previsão de pagamentos do próximo mês.
+## Desenvolvimento e testes
 
-### Armazenamento e backup
+Clone o repositório e sirva o conteúdo da pasta raiz em um servidor HTTP local. O caminho de publicação do PWA está configurado para `/Controle-financeiro-/` no GitHub Pages.
 
-- Armazenamento local no navegador.
-- Backup e restauração das movimentações em JSON.
-- Backup e restauração da Agenda Financeira em JSON.
-- Backup e restauração completos em JSON.
+```bash
+node --test tests/*.test.cjs
+```
 
-### Aplicativo PWA
+Na versão 2.2, 19 testes automatizados de lógica passaram, contemplando parcelas, pagamentos, exclusão integral, preservação de outras contas, falha de gravação e preferências de navegação. A instalação no Android foi testada em versão anterior; o teste manual completo da versão atual, incluindo funcionamento offline, continua pendente.
 
-- Instalação no Android.
-- Ícone personalizado GF.
-- Abertura sem barra do navegador.
-- Manifesto de instalação.
-- Service Worker para cache de arquivos.
+## Próximos passos
 
-A instalação no Android foi testada com sucesso. O funcionamento totalmente offline ainda precisa ser testado.
+Validar a experiência em dispositivos móveis, melhorar a clareza de cadastro e relatórios e avaliar futuras funcionalidades de sincronização e avisos. Alterações funcionais serão acumuladas em uma versão de desenvolvimento antes da publicação aprovada.
 
-## Estrutura do projeto
+## Manutenção da documentação
 
-- index.html: estrutura principal.
-- style.css: aparência geral.
-- agenda.css: aparência da agenda.
-- dashboard.css e dashboard.js: navegação e painel de dívidas.
-- script.js: movimentações, saldos, histórico e ferramentas.
-- agenda.js: contas, parcelas e pagamentos.
-- manifest.webmanifest: configuração do aplicativo.
-- service-worker.js: cache e suporte offline.
-- icon-192.png: ícone do aplicativo.
-- icon-512.png: ícone do aplicativo.
-- README.md: documentação geral.
-- CHANGELOG.md: histórico de atualizações.
-
-## Segurança dos dados
-
-Os registros ficam armazenados localmente.
-
-O GitHub Pages hospeda o código do sistema, mas não armazena os dados financeiros dos usuários.
-
-Não existe sincronização automática entre navegadores ou dispositivos.
-
-É importante realizar backups regularmente, pois a limpeza dos dados do navegador ou do aplicativo pode apagar os registros.
-
-O sistema é uma ferramenta gerencial e não substitui serviços contábeis ou fiscais.
-
-## Aprendizado
-
-Este projeto permite estudar:
-
-- HTML e CSS.
-- Lógica de programação.
-- Funções e eventos JavaScript.
-- Manipulação do DOM.
-- Arrays e objetos.
-- Formulários e validações.
-- Cálculos e tratamento de datas.
-- Armazenamento local.
-- Exportação e importação de dados.
-- Desenvolvimento PWA.
-- Git, GitHub e documentação.
-
-## Próximas melhorias
-
-- Testar o funcionamento offline.
-- Aperfeiçoar relatórios financeiros.
-- Melhorar os testes do sistema.
-- Criar documentação técnica das funções.
-- Avaliar futuras opções de sincronização e autenticação.
-- Estudar notificações de vencimentos.
-
-## Desenvolvedor
-
-Lucas Sousa
-
-Projeto pessoal de desenvolvimento e aprendizado em tecnologia.
-
-Repositório:
-https://github.com/lucas-sousa-dev/Controle-financeiro-/
-
+Atualize o `README.md` e o [CHANGELOG.md](CHANGELOG.md) no mesmo commit ou pull request de cada mudança relevante. Diferencie o que está implementado, o que foi testado e o que permanece planejado. Não anuncie funcionalidades pendentes, não exponha credenciais e não crie uma versão de aplicativo apenas por revisar documentação.

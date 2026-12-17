@@ -5,7 +5,7 @@ Histórico das principais etapas de desenvolvimento do sistema.
 
 As versões abaixo organizam os marcos do projeto. As datas exatas de cada alteração podem ser consultadas nos commits do GitHub.
 
-## Versão 2.2 - Correções de parcelas e gerenciamento de contas
+## Versão 2.2 - 17/12/2026 - Correções de parcelas e gerenciamento de contas
 
 - No cadastro parcelado, o vencimento informado passa a representar a próxima parcela em aberto; as parcelas anteriores ficam nos meses anteriores, marcadas como pagas.
 - Prévia do número da próxima parcela e opção de ajuste de sequência para séries antigas completas sem pagamentos vinculados ao extrato.
@@ -14,6 +14,7 @@ As versões abaixo organizam os marcos do projeto. As datas exatas de cada alter
 - Gerenciamento de contas por compromisso, independente do mês e do status.
 - Exclusão integral com confirmação, incluindo parcelas pagas e lançamentos vinculados, preservando contas e movimentações independentes.
 - Início exibe apenas dívidas em aberto; contas quitadas seguem disponíveis em Dívidas até serem excluídas.
+- 19 testes automatizados de lógica aprovados; publicação no GitHub Pages confirmada. Validação manual completa em dispositivos móveis pendente.
 
 ## Versão 2.1 - Correções de navegação
 
@@ -130,7 +131,7 @@ Implementado:
 - Os registros financeiros são armazenados localmente.
 - Não existe banco de dados remoto nesta versão.
 - O sistema não possui autenticação.
-- Os backups da agenda e das movimentações são separados.
+- Há backup completo da agenda e das movimentações em JSON; os formatos separados anteriores continuam disponíveis.
 - O histórico de commits do GitHub registra as alterações técnicas.
 
 ## Desenvolvedor
