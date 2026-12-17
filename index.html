@@ -200,11 +200,12 @@
               placeholder="Ex.: 660,00">
           </label>
 
-          <label>Primeiro vencimento
+          <label id="agenda-vencimento-label">Próximo vencimento
             <input
               id="agenda-vencimento"
               type="date"
               required>
+            <small id="agenda-vencimento-ajuda" class="hidden">Informe a próxima parcela a pagar, não a data de início do contrato. Se todas estiverem pagas, use o mês posterior à última.</small>
           </label>
         </div>
 
@@ -244,7 +245,7 @@
         <div id="agenda-quantidade-label" class="hidden">
           <div class="two">
             <label>
-              Quantidade de parcelas ou meses a cadastrar
+              Quantidade total de parcelas ou meses
               <input
                 id="agenda-quantidade"
                 type="number"
@@ -272,6 +273,7 @@
           <p id="agenda-calculo-total"></p>
           <p id="agenda-calculo-pago"></p>
           <p id="agenda-calculo-restante"></p>
+          <p id="agenda-calculo-proxima"></p>
         </div>
 
         <div class="actions">

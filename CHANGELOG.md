@@ -5,6 +5,12 @@ Histórico das principais etapas de desenvolvimento do sistema.
 
 As versões abaixo organizam os marcos do projeto. As datas exatas de cada alteração podem ser consultadas nos commits do GitHub.
 
+## Versão 2.2 - Numeração de parcelas
+
+- No cadastro parcelado, o vencimento informado passa a representar a próxima parcela em aberto; as parcelas anteriores ficam nos meses anteriores, marcadas como pagas.
+- Prévia do número da próxima parcela e opção de ajuste de sequência para séries antigas completas sem pagamentos vinculados ao extrato.
+- IDs e valores preservados no ajuste; as datas anteriores são estimativas.
+
 ## Versão 2.1 - Correções de navegação
 
 - Mês e aba ativos preservados após atualização (preferências locais separadas dos dados).

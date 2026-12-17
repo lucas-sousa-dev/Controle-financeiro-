@@ -3,6 +3,43 @@
 
 /* AGENDA FINANCEIRA — VERSÃO 1.4 */
 
+function addMonths(start, offset) {
+    const [y, m, d] = start.split("-").map(Number);
+    const first = new Date(y, m - 1 + offset, 1);
+    const last = new Date(
+      first.getFullYear(),
+      first.getMonth() + 1,
+      0
+    ).getDate();
+
+    return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+  }
+
+
+// A data informada é a próxima parcela não paga; parcelas anteriores
+// ficam nos meses anteriores, sem criar movimentações de caixa.
+function installmentDueDate(nextDue, installmentNumber, previouslyPaid) {
+  return addMonths(nextDue, installmentNumber - 1 - previouslyPaid);
+}
+
+// Corrige somente séries completas, sem pagamentos vinculados ao extrato.
+// Mantém IDs, valores e categorias; não recria nem duplica parcelas.
+function realignInstallmentSeries(series, previouslyPaid, nextDue, linkedIds = new Set()) {
+  if (!series.length || !Number.isInteger(previouslyPaid)) return null;
+  const total = series[0].totalParcelas;
+  if (!Number.isInteger(total) || total < 1 || total > 120 ||
+      previouslyPaid < 0 || previouslyPaid > total || series.length !== total ||
+      new Set(series.map(x => x.parcela)).size !== total ||
+      series.some(x => x.modalidade !== "parcelada" || x.totalParcelas !== total ||
+        !Number.isInteger(x.parcela) || x.parcela < 1 || x.parcela > total || linkedIds.has(x.id))) return null;
+  return series.map(item => ({
+    ...item,
+    vencimento: installmentDueDate(nextDue, item.parcela, previouslyPaid),
+    pagoAnteriormente: item.parcela <= previouslyPaid,
+    vencimentoEstimado: item.parcela <= previouslyPaid
+  }));
+}
+
 (() => {
   const AGENDA_KEY = "gestao-financeira-agenda-v1";
   const byId = id => document.getElementById(id);
@@ -51,17 +88,6 @@
       date.getDate() === d;
   }
 
-  function addMonths(start, offset) {
-    const [y, m, d] = start.split("-").map(Number);
-    const first = new Date(y, m - 1 + offset, 1);
-    const last = new Date(
-      first.getFullYear(),
-      first.getMonth() + 1,
-      0
-    ).getDate();
-
-    return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
-  }
 
   const validItem = x =>
     x &&
@@ -228,6 +254,12 @@
 
     const modo = byId("agenda-valor-modo").value;
 
+    const dueLabel = byId("agenda-vencimento-label");
+    const total = Number(byId("agenda-quantidade").value);
+    const paid = Number(byId("agenda-pagas").value);
+    dueLabel.firstChild.textContent = editando ? "Vencimento desta parcela " :
+      parcelada ? (paid >= total && total > 0 ? "Data de referência (mês após a última parcela) " : "Próximo vencimento a pagar ") : "Primeiro vencimento ";
+    byId("agenda-vencimento-ajuda").classList.toggle("hidden", !parcelada);
     byId("agenda-valor-label").firstChild.textContent =
       parcelada
         ? modo === "total"
@@ -297,6 +329,7 @@
         "Informe valores válidos para visualizar o cálculo.";
       byId("agenda-calculo-pago").textContent = "";
       byId("agenda-calculo-restante").textContent = "";
+      byId("agenda-calculo-proxima").textContent = "";
       return;
     }
 
@@ -312,6 +345,9 @@
 
     byId("agenda-calculo-restante").textContent =
       `Restante (${quantidade - pagas} parcelas): ${currency((calculo.total - pago) / 100)}`;
+    byId("agenda-calculo-proxima").textContent = pagas === quantidade
+      ? "Todas as parcelas já pagas."
+      : `Próxima parcela: ${pagas + 1}/${quantidade}`;
   }
 
   // CADASTRO E EDIÇÃO
@@ -370,7 +406,7 @@
 
       const next = agenda.map(x =>
         x.id === editing
-          ? { ...x, descricao, categoria, vencimento, centavos }
+          ? { ...x, descricao, categoria, vencimento, centavos, vencimentoEstimado:false }
           : x
       );
 
@@ -405,12 +441,14 @@
         vencimento:
           tipo === "unica"
             ? vencimento
-            : addMonths(vencimento, i),
+            : installmentDueDate(vencimento, i + 1, tipo === "parcelada" ? pagas : 0),
         centavos: calculo.valores[i],
         parcela: i + 1,
         totalParcelas: quantidade,
         modalidade: tipo,
         pagoAnteriormente:
+          tipo === "parcelada" && i < pagas,
+        vencimentoEstimado:
           tipo === "parcelada" && i < pagas
       })
     );
@@ -538,6 +576,43 @@
     }
 
     return agenda.filter(x => x.group === item.group);
+  }
+
+  // AJUSTE DE SÉRIES CRIADAS COM A DATA DE REFERÊNCIA INCORRETA
+  function corrigirSequencia(item) {
+    const series = sameSeries(item);
+    const linked = new Set(series.filter(x => linkedEntry(x)).map(x => x.id));
+    if (linked.size) {
+      alert("Esta compra tem pagamentos vinculados ao extrato. Não é seguro alterar a sequência automaticamente. Preserve os pagamentos e ajuste cada vencimento necessário.");
+      return;
+    }
+    if (series.length !== item.totalParcelas) {
+      alert("Esta compra tem parcelas excluídas. O ajuste automático exige todas as parcelas originais.");
+      return;
+    }
+    const currentPaid = series.filter(isPaid).length;
+    const countInput = prompt(`Quantas parcelas de ${item.totalParcelas} já foram pagas antes do cadastro?`, String(currentPaid));
+    if (countInput === null) return;
+    if (!/^\d+$/.test(countInput.trim())) { alert("Informe um número inteiro de parcelas."); return; }
+    const paid = Number(countInput);
+    if (paid < 0 || paid >= item.totalParcelas) {
+      alert("Informe uma quantidade que deixe pelo menos uma parcela pendente.");
+      return;
+    }
+    const when = prompt(`Qual é o vencimento da próxima parcela ${paid + 1}/${item.totalParcelas}? (DD/MM/AAAA)`, formatDate(item.vencimento));
+    if (when === null) return;
+    const due = /^\d{2}\/\d{2}\/\d{4}$/.test(when.trim()) ? when.trim().split("/").reverse().join("-") : when.trim();
+    if (!validISO(due)) { alert("Data inválida."); return; }
+    const fixed = realignInstallmentSeries(series, paid, due, linked);
+    if (!fixed || !fixed.every(validItem)) { alert("Não foi possível ajustar esta série com segurança."); return; }
+    const unpaid = fixed.filter(x => !x.pagoAnteriormente).reduce((sum,x)=>sum+x.centavos,0);
+    if (!confirm(`Ajustar ${item.descricao}?\n\nParcelas já pagas: ${currentPaid} → ${paid}\nPróxima: ${paid + 1}/${item.totalParcelas}, em ${formatDate(due)}\nSaldo pendente: ${currency(unpaid/100)}\n\nOs vencimentos serão reorganizados; as datas das parcelas anteriores serão estimadas. Nenhuma movimentação será criada ou excluída.`)) return;
+    const replacements = new Map(fixed.map(x => [x.id,x]));
+    if (save(agenda.map(x => replacements.get(x.id) || x))) {
+      expandedId = null;
+      byId("mes").value = due.slice(0,7);
+      byId("mes").dispatchEvent(new Event("change"));
+    }
   }
 
   // EXCLUSÃO SEGURA
@@ -720,7 +795,7 @@
         "display:block;margin:10px 0;font-size:14px";
 
       detail.textContent =
-        `Vence: ${formatDate(item.vencimento)} · ${item.categoria} · ${currency(item.centavos / 100)}`;
+        `${item.vencimentoEstimado ? "Vencimento estimado" : "Vence"}: ${formatDate(item.vencimento)} · ${item.categoria} · ${currency(item.centavos / 100)}`;
 
       const hint = document.createElement("span");
 
@@ -810,6 +885,9 @@
           );
         }
 
+        if (item.modalidade === "parcelada" && series.length > 1) {
+          actions.append(button("Ajustar sequência de parcelas", () => corrigirSequencia(item)));
+        }
         if (series.length > 1) {
           actions.append(
             button(
